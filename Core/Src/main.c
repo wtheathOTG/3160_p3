@@ -8,6 +8,7 @@
 #include "dht11.h"
 
 #define CLK_SPD 24000000
+#define REPORT_FREQ 1
 #define INITIAL_SAMPLE_FREQ 3
 
 #define EEPROM_TEMP_LOG_BASE 0x0000
@@ -80,10 +81,16 @@ void TIM2_IRQHandler(void)
 {
 	if (TIM2->SR & TIM_SR_UIF) {
 		TIM2->SR &= ~(TIM_SR_UIF);
-
     if (logging_enabled) status |= STATUS_COLLECT_DATA;
-    status |= STATUS_REPORT_LOG;
 	}
+}
+
+void TIM3_IRQHandler(void)
+{
+  if (TIM3->SR & TIM_SR_UIF) {
+    TIM3->SR &= ~(TIM_SR_UIF);
+    status |= STATUS_REPORT_LOG;
+  }
 }
 
 void UART_receive_char(char c) {
@@ -112,16 +119,34 @@ void Clock_init(void)
   HAL_InitTick(TICK_INT_PRIORITY);
 }
 
-void Timer_init(void) {
+void Timers_init(void) {
 	__enable_irq();
 
-	NVIC->ISER[0] = (1 << (TIM2_IRQn & 0x1f));
-	RCC->APB1ENR1 |= (RCC_APB1ENR1_TIM2EN);
+  //sample timer init
+  NVIC_EnableIRQ(TIM2_IRQn);
+	RCC->APB1ENR1 |= RCC_APB1ENR1_TIM2EN;
+
 	TIM2->PSC = 0;
+  TIM2->ARR = (CLOCK_SPEED / sample_freq) - 1;
+
 	TIM2->DIER |= (TIM_DIER_UIE);
+  TIM2->CNT = (CLOCK_SPEED / sample_freq) / 2; //push sample before report
+  TIM2->SR &= ~(TIM_SR_UIF);
+  TIM2->CR1 |= TIM_CR1_CEN;
+
+  //report timer init
+  NVIC_EnableIRQ(TIM3_IRQn);
+  RCC->APB1ENR1 |= RCC_APB1ENR1_TIM3EN;
+
+  TIM3->PSC = 0;
+  TIM3->ARR = (CLK_SPD / REPORT_FREQ) - 1;
+
+  TIM3->DIER |= (TIM_DIER_UIE);
+  TIM3->SR &= ~(TIM_SR_UIF);
+  TIM3->CR1 |= TIM_CR1_CEN;
 }
 
-void Timer_update_freq(void) {
+void Timers_update_sample_freq(void) {
   TIM2->CR1 &= ~(TIM_CR1_CEN);
 
   TIM2->ARR = (CLOCK_SPEED / sample_freq) - 1;
@@ -209,8 +234,7 @@ int main(void) {
   DHT11_init();
 
   sample_freq = INITIAL_SAMPLE_FREQ;
-  Timer_init();
-  Timer_update_freq();
+  Timers_init();
 
   process_logs();
 
@@ -237,7 +261,7 @@ int main(void) {
       status &= ~STATUS_DECREASE_SAMPLE_FREQ;
       if (sample_freq > 1) {
         sample_freq--;
-        Timer_update_freq();
+        Timers_update_sample_freq();
       }
     }
 
@@ -245,7 +269,7 @@ int main(void) {
       status &= ~STATUS_INCREASE_SAMPLE_FREQ;
       if (sample_freq < 10) {
         sample_freq++;
-        Timer_update_freq();
+        Timers_update_sample_freq();
       }
     }
 
