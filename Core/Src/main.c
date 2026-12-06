@@ -2,6 +2,7 @@
 #include "stm32l476xx.h"
 #include "uart.h"
 #include "eeprom.h"
+#include "dht11.h"
 
 #define CLK_SPD 24000000
 #define CAPTURE_FREQ 1
@@ -11,7 +12,11 @@
 
 #define LOG_SIZE 16U
 
-const char *log_summary_template =  "---------Summary---------\n"
+const char *log_summary_template =  "Controls:\n"
+                                    "1: Toggle Logging\n"
+                                    "2: Erase Logs\n"
+                                    "\n"
+                                    "---------Summary---------\n"
                                     "Logging Enabled: %s   \n"
                                     "Log Length: %u/%u      \n"
                                     "\n"
@@ -25,11 +30,15 @@ const char *log_summary_template =  "---------Summary---------\n"
                                     "Max Humidity: %u   \n"
                                     "Avg Humidity: %u   \n";
 
-const char *log_empty_template = "-------Summary-------\n"
-                                 "Logging Enabled: %s   \n"
-                                 "Log Length: 0/%u   \n"
-                                 "\n"
-                                 "No logs available.\n";
+const char *log_empty_template =    "Controls:\n"
+                                    "1: Toggle Logging\n"
+                                    "2: Erase Logs\n"
+                                    "\n"
+                                    "---------Summary---------\n"
+                                    "Logging Enabled: %s   \n"
+                                    "Log Length: 0/%u   \n"
+                                    "\n"
+                                    "No logs available.\n";
 
 typedef struct {
   uint16_t log_len;
@@ -172,18 +181,13 @@ void process_logs(void) {
   send_log_summary(&log_summary);
 }
 
-//THIS SHOULD BE MOVED INTO A SEPERATE FILE FOR DHT11
-void DHT11_read(uint8_t *temp, uint8_t *humidity) {
-  *temp = 0;
-  *humidity = 0;
-}
-
 int main(void) {
   HAL_Init();
   Clock_init();
   UART_interupts_init(&UART_receive_char);
   UART_init();
   EEPROM_init();
+  DHT11_init();
   Timer_init();
 
   process_logs();
