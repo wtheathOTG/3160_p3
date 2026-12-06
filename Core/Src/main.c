@@ -1,5 +1,8 @@
 #include "main.h"
 #include "stm32l476xx.h"
+
+#include <stdio.h>
+
 #include "uart.h"
 #include "eeprom.h"
 #include "dht11.h"
