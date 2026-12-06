@@ -11,7 +11,8 @@
 
 #define LOG_SIZE 16U
 
-const char *log_summary_template =  "-------Summary-------\n"
+const char *log_summary_template =  "---------Summary---------\n"
+                                    "Logging Enabled: %s   \n"
                                     "Log Length: %u/%u      \n"
                                     "\n"
                                     "Last Temp: %u   \n"
@@ -25,6 +26,7 @@ const char *log_summary_template =  "-------Summary-------\n"
                                     "Avg Humidity: %u   \n";
 
 const char *log_empty_template = "-------Summary-------\n"
+                                 "Logging Enabled: %s   \n"
                                  "Log Length: 0/%u   \n"
                                  "\n"
                                  "No logs available.\n";
@@ -43,8 +45,11 @@ typedef struct {
   uint8_t avg_humidity;
 } log_summary_t;
 
-static volatile char read_log = 0;
-static volatile char get_sensor_data = 0;
+
+static volatile uint8_t report_log = 0;
+static volatile uint8_t get_sensor_data = 0;
+static volatile uint8_t erase_logs = 0;
+static volatile uint8_t logging_enabled = 0;
 
 static uint32_t log_idx = 0;
 
@@ -52,12 +57,17 @@ void TIM2_IRQHandler(void)
 {
 	if (TIM2->SR & TIM_SR_UIF) {
 		TIM2->SR &= ~(TIM_SR_UIF);
-    get_sensor_data = 1;
+
+    if (logging_enabled) get_sensor_data = 1;
+    report_log = 1;
 	}
 }
 
 void UART_receive_char(char c) {
-  if (c == '1') read_log = 1;
+  switch (c) {
+    case '1': logging_enabled = logging_enabled ? 0 : 1; break;
+    case '2': erase_logs = 1; break;
+  }
 }
 
 //Initialize system clock to 24 MHz
@@ -96,6 +106,7 @@ void send_log_summary(log_summary_t *log_summary) {
   char buf[256];
 
   snprintf(buf, sizeof(buf), log_summary_template,
+           logging_enabled ? "Yes" : "No",
            log_summary->log_len, LOG_SIZE,
            log_summary->last_temp, log_summary->min_temp, log_summary->max_temp, log_summary->avg_temp,
            log_summary->last_humidity, log_summary->min_humidity, log_summary->max_humidity, log_summary->avg_humidity);
@@ -107,7 +118,7 @@ void send_log_summary(log_summary_t *log_summary) {
 void send_log_empty(void) {
   char buf[128];
 
-  snprintf(buf, sizeof(buf), log_empty_template, LOG_SIZE);
+  snprintf(buf, sizeof(buf), log_empty_template, logging_enabled ? "Yes" : "No", LOG_SIZE);
 
   UART_cursor_origin();
   UART_write_string(buf);
@@ -175,12 +186,9 @@ int main(void) {
   EEPROM_init();
   Timer_init();
 
-  while (1) {
-    if (read_log) {
-      read_log = 0;
-      process_logs();
-    }
+  process_logs();
 
+  while (1) {
     if (get_sensor_data) {
       get_sensor_data = 0;
 
@@ -192,6 +200,16 @@ int main(void) {
       EEPROM_write(EEPROM_HUMIDITY_LOG_BASE + (log_idx % LOG_SIZE), humidity);
 
       log_idx++;
+    }
+
+    if (erase_logs) {
+      erase_logs = 0;
+      log_idx = 0;
+    }
+
+    if (report_log) {
+      report_log = 0;
+      process_logs();
     }
   }
 }
