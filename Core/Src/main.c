@@ -8,19 +8,21 @@
 #include "dht11.h"
 
 #define CLK_SPD 24000000
+
 #define REPORT_FREQ 1
 #define INITIAL_SAMPLE_FREQ 3
 
 #define EEPROM_TEMP_LOG_BASE 0x0000
 #define EEPROM_HUMIDITY_LOG_BASE 0x1000
 
-#define LOG_SIZE 32U
+#define LOG_SIZE 16U
 
 #define STATUS_REPORT_LOG (1U << 0)
 #define STATUS_COLLECT_DATA (1U << 1)
 #define STATUS_ERASE_LOGS (1U << 2)
 #define STATUS_INCREASE_SAMPLE_FREQ (1U << 3)
 #define STATUS_DECREASE_SAMPLE_FREQ (1U << 4)
+#define STATUS_COLLECTION_ERROR (1U << 5)
 
 const char *log_summary_template =  "Controls:\r\n"
                                     "0: Erase Logs\r\n"
@@ -29,19 +31,20 @@ const char *log_summary_template =  "Controls:\r\n"
                                     "3: Increase Sample Frequency\r\n"
                                     "\r\n"
                                     "-----------Summary-----------\r\n"
-                                    "Logging Enabled: %s   \r\n"
-                                    "Log Length: %u/%u      \r\n"
-                                    "Sample Frequency: %u Hz   \r\n"
+                                    "Logging Enabled: %s\r\n"
+                                    "Log Length: %u/%u\r\n"
+                                    "Sample Frequency: %u Hz\r\n"
                                     "\r\n"
-                                    "Last Temp: %u   \r\n"
-                                    "Min Temp: %u   \r\n"
-                                    "Max Temp: %u   \r\n"
-                                    "Avg Temp: %u   \r\n"
+                                    "%s"
+                                    "Last Temp: %u\r\n"
+                                    "Min Temp: %u\r\n"
+                                    "Max Temp: %u\r\n"
+                                    "Avg Temp: %u\r\n"
                                     "\r\n"
-                                    "Last Humidity: %u   \r\n"
-                                    "Min Humidity: %u   \r\n"
-                                    "Max Humidity: %u   \r\n"
-                                    "Avg Humidity: %u   \r\n";
+                                    "Last Humidity: %u\r\n"
+                                    "Min Humidity: %u\r\n"
+                                    "Max Humidity: %u\r\n"
+                                    "Avg Humidity: %u\r\n";
 
 const char *log_empty_template =    "Controls:\r\n"
                                     "0: Erase Logs\r\n"
@@ -50,10 +53,11 @@ const char *log_empty_template =    "Controls:\r\n"
                                     "3: Increase Sample Frequency\r\n"
                                     "\r\n"
                                     "-----------Summary-----------\r\n"
-                                    "Logging Enabled: %s   \r\n"
-                                    "Log Length: 0/%u   \r\n"
-                                    "Sample Frequency: %u Hz   \r\n"
+                                    "Logging Enabled: %s\r\n"
+                                    "Log Length: 0/%u\r\n"
+                                    "Sample Frequency: %u Hz\r\n"
                                     "\r\n"
+                                    "%s"
                                     "No logs available.\r\n";
 
 typedef struct {
@@ -75,7 +79,7 @@ static volatile uint8_t status = 0;
 
 static volatile uint8_t sample_freq;
 
-static uint32_t log_idx = 0;
+static uint32_t log_idx = 0; //uint32_t so we dont run into issues for 100+ years :)
 
 void TIM2_IRQHandler(void)
 {
@@ -85,10 +89,10 @@ void TIM2_IRQHandler(void)
 	}
 }
 
-void TIM3_IRQHandler(void)
+void TIM5_IRQHandler(void)
 {
-  if (TIM3->SR & TIM_SR_UIF) {
-    TIM3->SR &= ~(TIM_SR_UIF);
+  if (TIM5->SR & TIM_SR_UIF) {
+    TIM5->SR &= ~(TIM_SR_UIF);
     status |= STATUS_REPORT_LOG;
   }
 }
@@ -135,15 +139,15 @@ void Timers_init(void) {
   TIM2->CR1 |= TIM_CR1_CEN;
 
   //report timer init
-  NVIC_EnableIRQ(TIM3_IRQn);
-  RCC->APB1ENR1 |= RCC_APB1ENR1_TIM3EN;
+  NVIC_EnableIRQ(TIM5_IRQn);
+  RCC->APB1ENR1 |= RCC_APB1ENR1_TIM5EN;
 
-  TIM3->PSC = 0;
-  TIM3->ARR = (CLK_SPD / REPORT_FREQ) - 1;
+  TIM5->PSC = 0;
+  TIM5->ARR = (CLK_SPD / REPORT_FREQ) - 1;
 
-  TIM3->DIER |= (TIM_DIER_UIE);
-  TIM3->SR &= ~(TIM_SR_UIF);
-  TIM3->CR1 |= TIM_CR1_CEN;
+  TIM5->DIER |= (TIM_DIER_UIE);
+  TIM5->SR &= ~(TIM_SR_UIF);
+  TIM5->CR1 |= TIM_CR1_CEN;
 }
 
 void Timers_update_sample_freq(void) {
@@ -161,20 +165,29 @@ void send_log_summary(log_summary_t *log_summary) {
 
   snprintf(buf, sizeof(buf), log_summary_template,
            logging_enabled ? "Yes" : "No", log_summary->log_len, LOG_SIZE, sample_freq,
+           (status & STATUS_COLLECTION_ERROR) ? "Collection Error Occured.\r\n" : "",
            log_summary->last_temp, log_summary->min_temp, log_summary->max_temp, log_summary->avg_temp,
            log_summary->last_humidity, log_summary->min_humidity, log_summary->max_humidity, log_summary->avg_humidity);
 
+  UART_clear_screen();
   UART_cursor_origin();
   UART_write_string(buf);
+
+  status &= ~STATUS_COLLECTION_ERROR; //clear collection error after reporting
 }
 
 void send_log_empty(void) {
   char buf[128];
 
-  snprintf(buf, sizeof(buf), log_empty_template, logging_enabled ? "Yes" : "No", LOG_SIZE, sample_freq);
+  snprintf(buf, sizeof(buf), log_empty_template, 
+           logging_enabled ? "Yes" : "No", LOG_SIZE, sample_freq,
+           (status & STATUS_COLLECTION_ERROR) ? "Collection Error Occured.\r\n" : "",);
 
+  UART_clear_screen();
   UART_cursor_origin();
   UART_write_string(buf);
+
+  status &= ~STATUS_COLLECTION_ERROR; //clear collection error after reporting
 } 
 
 void process_logs(void) {
@@ -244,7 +257,10 @@ int main(void) {
 
       uint8_t temp;
       uint8_t humidity;
-      DHT11_read(&temp, &humidity);
+      if (DHT11_read(&temp, &humidity) < 0) {
+        status |= STATUS_COLLECTION_ERROR;
+        continue;
+      }
 
       EEPROM_write(EEPROM_TEMP_LOG_BASE + (log_idx % LOG_SIZE), temp);
       EEPROM_write(EEPROM_HUMIDITY_LOG_BASE + (log_idx % LOG_SIZE), humidity);

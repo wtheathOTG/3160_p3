@@ -66,6 +66,10 @@ void UART_cursor_origin(void) {
   UART_ESC_Code("[H");
 }
 
+void UART_clear_screen(void) {
+  UART_ESC_Code("[2J");
+}
+
 //interrupt gets called whenever a byte is received and waiting in the RDR
 void USART2_IRQHandler(void) {
     char c;
@@ -80,6 +84,4 @@ void USART2_IRQHandler(void) {
     if (USART2->ISR & USART_ISR_ORE) { //if a new byte is received before this one can be read, reset the ORE flag
         USART2->ICR = USART_ICR_ORECF;
     }
-
-
 }
