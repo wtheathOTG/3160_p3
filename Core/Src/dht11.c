@@ -93,7 +93,7 @@ int8_t DHT11_read(uint8_t *temp, uint8_t *humidity) {
   start_communication();
 
   uint8_t buf[5];
-  int8_t status; = read_signal(buf);
+  int8_t status = read_signal(buf);
 
   *temp = buf[2];
   *humidity = buf[0];
