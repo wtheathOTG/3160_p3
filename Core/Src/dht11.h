@@ -5,6 +5,6 @@
 
 //PB5 = DATA
 void DHT11_init(void);
-int DHT11_read(uint8_t *temp, uint8_t *humidity);
+int8_t DHT11_read(uint8_t *temp, uint8_t *humidity);
 
 #endif

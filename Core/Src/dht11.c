@@ -76,7 +76,7 @@ static int8_t read_signal(uint8_t *buf)
   return 0;
 }
 
-void DHT_init() {
+void DHT11_init(void) {
   RCC->APB1ENR1 |= RCC_APB1ENR1_TIM3EN;
   RCC->AHB2ENR |= RCC_AHB2ENR_GPIOBEN;
 

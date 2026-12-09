@@ -10,7 +10,7 @@
 #define CLK_SPD 24000000
 
 #define REPORT_FREQ 1
-#define INITIAL_SAMPLE_FREQ 3
+#define INITIAL_SAMPLE_RATE 3
 
 #define EEPROM_TEMP_LOG_BASE 0x0000
 #define EEPROM_HUMIDITY_LOG_BASE 0x1000
@@ -20,42 +20,42 @@
 #define STATUS_REPORT_LOG (1U << 0)
 #define STATUS_COLLECT_DATA (1U << 1)
 #define STATUS_ERASE_LOGS (1U << 2)
-#define STATUS_INCREASE_SAMPLE_FREQ (1U << 3)
-#define STATUS_DECREASE_SAMPLE_FREQ (1U << 4)
+#define STATUS_INCREASE_SAMPLE_RATE (1U << 3)
+#define STATUS_DECREASE_SAMPLE_RATE (1U << 4)
 #define STATUS_COLLECTION_ERROR (1U << 5)
 
 const char *log_summary_template =  "Controls:\r\n"
                                     "0: Erase Logs\r\n"
                                     "1: Toggle Logging\r\n"
-                                    "2: Decrease Sample Frequency\r\n"
-                                    "3: Increase Sample Frequency\r\n"
+                                    "2: Decrease Sample Rate\r\n"
+                                    "3: Increase Sample Rate\r\n"
                                     "\r\n"
                                     "-----------Summary-----------\r\n"
                                     "Logging Enabled: %s\r\n"
                                     "Log Length: %u/%u\r\n"
-                                    "Sample Frequency: %u Hz\r\n"
+                                    "Sample Rate: %u s\r\n"
                                     "\r\n"
                                     "%s"
-                                    "Last Temp: %u\r\n"
-                                    "Min Temp: %u\r\n"
-                                    "Max Temp: %u\r\n"
-                                    "Avg Temp: %u\r\n"
+                                    "Last Temp: %u C\r\n"
+                                    "Min Temp: %u C\r\n"
+                                    "Max Temp: %u C\r\n"
+                                    "Avg Temp: %u C\r\n"
                                     "\r\n"
-                                    "Last Humidity: %u\r\n"
-                                    "Min Humidity: %u\r\n"
-                                    "Max Humidity: %u\r\n"
-                                    "Avg Humidity: %u\r\n";
+                                    "Last Humidity: %u %%RH\r\n"
+                                    "Min Humidity: %u %%RH\r\n"
+                                    "Max Humidity: %u %%RH\r\n"
+                                    "Avg Humidity: %u %%RH\r\n";
 
 const char *log_empty_template =    "Controls:\r\n"
                                     "0: Erase Logs\r\n"
                                     "1: Toggle Logging\r\n"
-                                    "2: Decrease Sample Frequency\r\n"
-                                    "3: Increase Sample Frequency\r\n"
+                                    "2: Decrease Sample Rate\r\n"
+                                    "3: Increase Sample Rate\r\n"
                                     "\r\n"
                                     "-----------Summary-----------\r\n"
                                     "Logging Enabled: %s\r\n"
                                     "Log Length: 0/%u\r\n"
-                                    "Sample Frequency: %u Hz\r\n"
+                                    "Sample Rate: %u s\r\n"
                                     "\r\n"
                                     "%s"
                                     "No logs available.\r\n";
@@ -77,7 +77,7 @@ typedef struct {
 static volatile uint8_t logging_enabled = 0;
 static volatile uint8_t status = 0;
 
-static volatile uint8_t sample_freq;
+static volatile uint8_t sample_rate;
 
 static uint32_t log_idx = 0; //uint32_t so we dont run into issues for 100+ years :)
 
@@ -101,8 +101,8 @@ void UART_receive_char(char c) {
   switch (c) {
     case '0': status |= STATUS_ERASE_LOGS; break;
     case '1': logging_enabled = logging_enabled ? 0 : 1; break;
-    case '2': status |= STATUS_DECREASE_SAMPLE_FREQ; break;
-    case '3': status |= STATUS_INCREASE_SAMPLE_FREQ; break;
+    case '2': status |= STATUS_DECREASE_SAMPLE_RATE; break;
+    case '3': status |= STATUS_INCREASE_SAMPLE_RATE; break;
   }
 }
 
@@ -131,10 +131,10 @@ void Timers_init(void) {
 	RCC->APB1ENR1 |= RCC_APB1ENR1_TIM2EN;
 
 	TIM2->PSC = 0;
-  TIM2->ARR = (CLOCK_SPEED / sample_freq) - 1;
+  TIM2->ARR = (CLOCK_SPEED * sample_rate) - 1;
 
 	TIM2->DIER |= (TIM_DIER_UIE);
-  TIM2->CNT = (CLOCK_SPEED / sample_freq) / 2; //push sample before report
+  TIM2->CNT = (CLOCK_SPEED * sample_rate) / 2; //push sample before report
   TIM2->SR &= ~(TIM_SR_UIF);
   TIM2->CR1 |= TIM_CR1_CEN;
 
@@ -153,7 +153,7 @@ void Timers_init(void) {
 void Timers_update_sample_freq(void) {
   TIM2->CR1 &= ~(TIM_CR1_CEN);
 
-  TIM2->ARR = (CLOCK_SPEED / sample_freq) - 1;
+  TIM2->ARR = (CLOCK_SPEED * sample_rate) - 1;
   TIM2->CNT = 0;
 	TIM2->SR &= ~(TIM_SR_UIF);
 
@@ -161,10 +161,10 @@ void Timers_update_sample_freq(void) {
 }
 
 void send_log_summary(log_summary_t *log_summary) {
-  char buf[256];
+  char buf[1024];
 
   snprintf(buf, sizeof(buf), log_summary_template,
-           logging_enabled ? "Yes" : "No", log_summary->log_len, LOG_SIZE, sample_freq,
+           logging_enabled ? "Yes" : "No", log_summary->log_len, LOG_SIZE, sample_rate,
            (status & STATUS_COLLECTION_ERROR) ? "Collection Error Occured.\r\n" : "",
            log_summary->last_temp, log_summary->min_temp, log_summary->max_temp, log_summary->avg_temp,
            log_summary->last_humidity, log_summary->min_humidity, log_summary->max_humidity, log_summary->avg_humidity);
@@ -177,11 +177,11 @@ void send_log_summary(log_summary_t *log_summary) {
 }
 
 void send_log_empty(void) {
-  char buf[128];
+  char buf[1024];
 
   snprintf(buf, sizeof(buf), log_empty_template, 
-           logging_enabled ? "Yes" : "No", LOG_SIZE, sample_freq,
-           (status & STATUS_COLLECTION_ERROR) ? "Collection Error Occured.\r\n" : "",);
+           logging_enabled ? "Yes" : "No", LOG_SIZE, sample_rate,
+           (status & STATUS_COLLECTION_ERROR) ? "Collection Error Occured.\r\n" : "");
 
   UART_clear_screen();
   UART_cursor_origin();
@@ -215,12 +215,12 @@ void process_logs(void) {
   log_summary.last_temp = temp_log[last_idx];
   log_summary.min_temp = temp_log[0];
   log_summary.max_temp = temp_log[0];
-  uint8_t sum_temp = 0;
+  uint32_t sum_temp = temp_log[0];
 
   log_summary.last_humidity = humidity_log[last_idx];
   log_summary.min_humidity = humidity_log[0];
   log_summary.max_humidity = humidity_log[0];
-  uint8_t sum_humidity = 0;
+  uint32_t sum_humidity = humidity_log[0];
 
   for (uint16_t i = 1; i < log_summary.log_len; i++) {
     if (temp_log[i] < log_summary.min_temp) log_summary.min_temp = temp_log[i];
@@ -241,12 +241,14 @@ void process_logs(void) {
 int main(void) {
   HAL_Init();
   Clock_init();
-  UART_interupts_init(&UART_receive_char);
+
   UART_init();
+  UART_interupts_init(UART_receive_char);
+
   EEPROM_init();
   DHT11_init();
 
-  sample_freq = INITIAL_SAMPLE_FREQ;
+  sample_rate = INITIAL_SAMPLE_RATE;
   Timers_init();
 
   process_logs();
@@ -263,6 +265,7 @@ int main(void) {
       }
 
       EEPROM_write(EEPROM_TEMP_LOG_BASE + (log_idx % LOG_SIZE), temp);
+      HAL_Delay(5);
       EEPROM_write(EEPROM_HUMIDITY_LOG_BASE + (log_idx % LOG_SIZE), humidity);
 
       log_idx++;
@@ -273,18 +276,18 @@ int main(void) {
       log_idx = 0;
     }
 
-    if (status & STATUS_DECREASE_SAMPLE_FREQ) {
-      status &= ~STATUS_DECREASE_SAMPLE_FREQ;
-      if (sample_freq > 1) {
-        sample_freq--;
+    if (status & STATUS_DECREASE_SAMPLE_RATE) {
+      status &= ~STATUS_DECREASE_SAMPLE_RATE;
+      if (sample_rate > 1) {
+        sample_rate--;
         Timers_update_sample_freq();
       }
     }
 
-    if (status & STATUS_INCREASE_SAMPLE_FREQ) {
-      status &= ~STATUS_INCREASE_SAMPLE_FREQ;
-      if (sample_freq < 10) {
-        sample_freq++;
+    if (status & STATUS_INCREASE_SAMPLE_RATE) {
+      status &= ~STATUS_INCREASE_SAMPLE_RATE;
+      if (sample_rate < 10) {
+        sample_rate++;
         Timers_update_sample_freq();
       }
     }

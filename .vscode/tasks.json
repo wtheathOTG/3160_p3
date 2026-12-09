@@ -1,0 +1,41 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Flash",
+            "type": "shell",
+            "command": "/opt/homebrew/bin/openocd",
+            "args": [
+                "-f",
+                "interface/stlink.cfg",
+                "-f",
+                "target/stm32l4x.cfg",
+                "-c",
+                "program build/Release/${workspaceFolderBasename}.elf verify reset exit"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "/bin/zsh",
+                    "args": ["-c"]
+                }
+            },
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "Build and Flash",
+            "type": "shell",
+            "command": "cube-cmake --build build/Release -- && /opt/homebrew/bin/openocd -f interface/stlink.cfg -f target/stm32l4x.cfg -c \"program build/Release/${workspaceFolderBasename}.elf verify reset exit\"",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "/bin/zsh",
+                    "args": ["-c"]
+                }
+            },
+            "group": "build",
+            "problemMatcher": []
+        }
+    ]
+}

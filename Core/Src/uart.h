@@ -14,5 +14,6 @@ void UART_write_char(char c);
 void UART_write_string(const char *s);
 void UART_ESC_Code(const char *code);
 void UART_cursor_origin(void);
+void UART_clear_screen(void);
 
 #endif

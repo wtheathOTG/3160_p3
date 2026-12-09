@@ -37,9 +37,11 @@ void UART_init(void)
 }
 
 void UART_interupts_init(UART_receive_callback callback) {
+  USART2->CR1 &= ~USART_CR1_UE;
   USART2_IRQHandler_receive_callback = callback;
   NVIC_EnableIRQ(USART2_IRQn);
   USART2->CR1 |= (USART_CR1_RXNEIE); //receiveing interrupt enable
+  USART2->CR1 |= USART_CR1_UE;
 }
 
 void UART_write_char(char c)
@@ -72,16 +74,16 @@ void UART_clear_screen(void) {
 
 //interrupt gets called whenever a byte is received and waiting in the RDR
 void USART2_IRQHandler(void) {
-    char c;
-    if (USART2->ISR & USART_ISR_RXNE) { //when read data register has data
-        c = USART2->RDR; //read from receive data register
-        
-        if (USART2_IRQHandler_receive_callback != NULL) {
-            USART2_IRQHandler_receive_callback(c);
-        }
-    }
+  char c;
+  if (USART2->ISR & USART_ISR_RXNE) { //when read data register has data
+      c = USART2->RDR; //read from receive data register
+      
+      if (USART2_IRQHandler_receive_callback != NULL) {
+          USART2_IRQHandler_receive_callback(c);
+      }
+  }
 
-    if (USART2->ISR & USART_ISR_ORE) { //if a new byte is received before this one can be read, reset the ORE flag
-        USART2->ICR = USART_ICR_ORECF;
-    }
+  if (USART2->ISR & USART_ISR_ORE) { //if a new byte is received before this one can be read, reset the ORE flag
+      USART2->ICR = USART_ICR_ORECF;
+  }
 }
