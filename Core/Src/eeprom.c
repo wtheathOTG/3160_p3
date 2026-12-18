@@ -3,9 +3,13 @@
 #define EEPROM_DEVICE_ADDR 0x54 //0b1010(A2)(A1)(A0)
 #define EEPROM_FAST_TIMING 0x0040131C
 
-//A2: 1 | A1: 0 | A0: 0
-//PB8 = SCL
-//PB9 = SDA
+/**
+ * @brief Initialize the EEPROM for I2C communication.
+ *
+ * A2: 1 | A1: 0 | A0: 0
+ * PB8 = SCL
+ * PB9 = SDA
+ */
 void EEPROM_init(void) 
 {
     //enable clocks
@@ -34,6 +38,11 @@ void EEPROM_init(void)
     I2C1->CR1 |= I2C_CR1_PE; // Enable peripheral
 }
 
+/**
+ * @brief Read a byte from the EEPROM.
+ * @param address The address to read from.
+ * @return The value at the specified address.
+ */
 uint8_t EEPROM_read(uint16_t address)
 {
     if (address > 0x7FFF) return 0; //invalid address
@@ -48,7 +57,7 @@ uint8_t EEPROM_read(uint16_t address)
                 I2C_ICR_OVRCF;
 
     I2C1->CR2 = ((EEPROM_DEVICE_ADDR << 1) | //set device address
-                 (2U << I2C_CR2_NBYTES_Pos) | //number of bytes to send (2 address)
+                 (2U << I2C_CR2_NBYTES_Pos) | //number of bytes to send
                  I2C_CR2_START);
 
     uint8_t send[2];
@@ -63,7 +72,7 @@ uint8_t EEPROM_read(uint16_t address)
     while ((I2C1->ISR & I2C_ISR_TC) == 0) {} //wait for transfer complete
 
     I2C1->CR2 = ((EEPROM_DEVICE_ADDR << 1) | //set device address
-                 (1U << I2C_CR2_NBYTES_Pos) | //number of bytes to read (1 data)
+                 (1U << I2C_CR2_NBYTES_Pos) | //number of bytes to read
                  I2C_CR2_RD_WRN | //read 
                  I2C_CR2_AUTOEND |
                  I2C_CR2_START);
@@ -78,6 +87,11 @@ uint8_t EEPROM_read(uint16_t address)
     return data;
 }
 
+/**
+ * @brief Write a byte to the EEPROM.
+ * @param address The address to write to.
+ * @param data The data to write.
+ */
 void EEPROM_write(uint16_t address, uint8_t data)
 {
     if (address > 0x7FFF) return; //invalid address
@@ -92,7 +106,7 @@ void EEPROM_write(uint16_t address, uint8_t data)
                 I2C_ICR_OVRCF;
 
     I2C1->CR2 = ((EEPROM_DEVICE_ADDR << 1) | //set device address
-                 (3U << I2C_CR2_NBYTES_Pos) | //number of bytes to send (2 address + 1 data)
+                 (3U << I2C_CR2_NBYTES_Pos) | //number of bytes to send
                  I2C_CR2_AUTOEND |
                  I2C_CR2_START);
 

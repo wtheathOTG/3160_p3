@@ -81,6 +81,9 @@ static volatile uint8_t sample_rate;
 
 static uint32_t log_idx = 0; //uint32_t so we dont run into issues for 100+ years :)
 
+/**
+ * @brief If logging is enabled, sets the STATUS_COLLECT_DATA flag when the interrupt occurs.
+ */
 void TIM2_IRQHandler(void)
 {
 	if (TIM2->SR & TIM_SR_UIF) {
@@ -89,6 +92,9 @@ void TIM2_IRQHandler(void)
 	}
 }
 
+/**
+ * @brief Sets the STATUS_REPORT_LOG flag when the interrupt occurs.
+ */
 void TIM5_IRQHandler(void)
 {
   if (TIM5->SR & TIM_SR_UIF) {
@@ -97,6 +103,10 @@ void TIM5_IRQHandler(void)
   }
 }
 
+/**
+ * @brief Handle received UART characters and set appropriate flags.
+ * @param c The received character.
+ */
 void UART_receive_char(char c) {
   switch (c) {
     case '0': status |= STATUS_ERASE_LOGS; break;
@@ -106,7 +116,9 @@ void UART_receive_char(char c) {
   }
 }
 
-//Initialize system clock to 24 MHz
+/**
+ * @brief Initialize the system clock to 24 MHz.
+ */
 void Clock_init(void)
 {
   RCC->CR |= RCC_CR_MSION;
@@ -123,6 +135,9 @@ void Clock_init(void)
   HAL_InitTick(TICK_INT_PRIORITY);
 }
 
+/**
+ * @brief Initialize the timers for sampling and reporting.
+ */
 void Timers_init(void) {
 	__enable_irq();
 
@@ -160,6 +175,10 @@ void Timers_update_sample_freq(void) {
 	TIM2->CR1 |= TIM_CR1_CEN;
 }
 
+/**
+ * @brief Send a log summary through UART.
+ * @param log_summary Pointer to the log summary.
+ */
 void send_log_summary(log_summary_t *log_summary) {
   char buf[1024];
 
@@ -176,6 +195,9 @@ void send_log_summary(log_summary_t *log_summary) {
   status &= ~STATUS_COLLECTION_ERROR; //clear collection error after reporting
 }
 
+/**
+ * @brief Send an empty log summary through UART.
+ */
 void send_log_empty(void) {
   char buf[1024];
 
@@ -190,6 +212,9 @@ void send_log_empty(void) {
   status &= ~STATUS_COLLECTION_ERROR; //clear collection error after reporting
 } 
 
+/**
+ * @brief Read logs from EEPROM, build summary, and send it through UART.
+ */
 void process_logs(void) {
   if (log_idx == 0) {
     send_log_empty();
@@ -203,6 +228,7 @@ void process_logs(void) {
   uint8_t temp_log[LOG_SIZE];
   uint8_t humidity_log[LOG_SIZE];
 
+  // Read logs from EEPROM
   for (uint16_t i = 0; i < log_summary.log_len; i++) {
     temp_log[i] = EEPROM_read(EEPROM_TEMP_LOG_BASE + i);
     HAL_Delay(5);
@@ -210,6 +236,7 @@ void process_logs(void) {
     HAL_Delay(5);
   }
 
+  // Calculate summary statistics
   uint16_t last_idx = (log_idx + LOG_SIZE - 1) % LOG_SIZE;
 
   log_summary.last_temp = temp_log[last_idx];
@@ -239,6 +266,7 @@ void process_logs(void) {
 }
 
 int main(void) {
+  // Initialize all peripherals
   HAL_Init();
   Clock_init();
 
@@ -251,12 +279,15 @@ int main(void) {
   sample_rate = INITIAL_SAMPLE_RATE;
   Timers_init();
 
+  // Send empty log summary
   process_logs();
 
+  // Complete actions when flags are set
   while (1) {
     if (status & STATUS_COLLECT_DATA) {
       status &= ~STATUS_COLLECT_DATA;
 
+      // Collect data from DHT11 and store in EEPROM
       uint8_t temp;
       uint8_t humidity;
       if (DHT11_read(&temp, &humidity) < 0) {

@@ -2,6 +2,11 @@
 
 static UART_receive_callback USART2_IRQHandler_receive_callback = NULL;
 
+/**
+ * @brief Initialize the UART for communication.
+ *
+ * Connect to terminal via ST-LINK
+ */
 void UART_init(void) 
 {
   RCC->AHB2ENR |= (RCC_AHB2ENR_GPIOAEN);
@@ -36,6 +41,10 @@ void UART_init(void)
   USART2->CR1 |= (USART_CR1_UE);
 }
 
+/**
+ * @brief Initialize UART interrupts for receiving characters.
+ * @param callback Function to call when a character is received.
+ */
 void UART_interupts_init(UART_receive_callback callback) {
   USART2->CR1 &= ~USART_CR1_UE;
   USART2_IRQHandler_receive_callback = callback;
@@ -44,12 +53,20 @@ void UART_interupts_init(UART_receive_callback callback) {
   USART2->CR1 |= USART_CR1_UE;
 }
 
+/**
+ * @brief Write a character to the UART.
+ * @param c Character to write.
+ */
 void UART_write_char(char c)
 {
   while (!(USART2->ISR & USART_ISR_TXE)); //wait while transmit buffer isn't empty
   USART2->TDR = c;
 }
 
+/**
+ * @brief Write a string to the UART.
+ * @param s String to write.
+ */
 void UART_write_string(const char *s) 
 {
   while (*s) { //stop when the character is \0
@@ -58,32 +75,45 @@ void UART_write_string(const char *s)
   }
 }
 
+/**
+ * @brief Send an escape code to the UART.
+ * @param code Escape code to send.
+ */
 void UART_ESC_Code(const char *code) {
     while (!(USART2->ISR & USART_ISR_TXE));
     USART2->TDR = 0x1B; //initiate escape sequence
     UART_write_string(code); //escape sequence characters
 }
 
+/**
+ * @brief Move the cursor to the origin of the terminal.
+ */
 void UART_cursor_origin(void) {
   UART_ESC_Code("[H");
 }
 
+/**
+ * @brief Clear the terminal screen.
+ */
 void UART_clear_screen(void) {
   UART_ESC_Code("[2J");
 }
 
-//interrupt gets called whenever a byte is received and waiting in the RDR
+/**
+ * @brief Call callback function when a character is received through UART.
+ */
 void USART2_IRQHandler(void) {
   char c;
-  if (USART2->ISR & USART_ISR_RXNE) { //when read data register has data
-      c = USART2->RDR; //read from receive data register
+  if (USART2->ISR & USART_ISR_RXNE) {
+      c = USART2->RDR;
       
       if (USART2_IRQHandler_receive_callback != NULL) {
           USART2_IRQHandler_receive_callback(c);
       }
   }
 
-  if (USART2->ISR & USART_ISR_ORE) { //if a new byte is received before this one can be read, reset the ORE flag
+  //if a new byte is received before this one can be read, reset the ORE flag
+  if (USART2->ISR & USART_ISR_ORE) {
       USART2->ICR = USART_ICR_ORECF;
   }
 }

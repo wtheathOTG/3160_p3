@@ -1,5 +1,8 @@
 #include "dht11.h"
 
+/**
+ * @brief Begin communication with the DHT11 sensor to start data collection.
+ */
 static void start_communication() {
   //PB5 to output
   GPIOB->MODER &= ~GPIO_MODER_MODE5;
@@ -16,7 +19,14 @@ static void start_communication() {
   GPIOB->MODER &= ~GPIO_MODER_MODE5;
 }
 
-//buf must be 5 bytes to hold the data from the DHT11
+/**
+ * @brief Read the signal from the DHT11 sensor.
+ *
+ * @note buf must be 5 bytes to hold the data from the DHT11.
+ *
+ * @param buf Buffer to store the data.
+ * @return 0 on success, negative value on error.
+ */
 static int8_t read_signal(uint8_t *buf)
 {
   TIM3->CNT = 0;
@@ -76,6 +86,11 @@ static int8_t read_signal(uint8_t *buf)
   return 0;
 }
 
+/**
+ * @brief Initialize the DHT11 sensor.
+ * 
+ * PB5 = DATA
+ */
 void DHT11_init(void) {
   RCC->APB1ENR1 |= RCC_APB1ENR1_TIM3EN;
   RCC->AHB2ENR |= RCC_AHB2ENR_GPIOBEN;
@@ -88,7 +103,15 @@ void DHT11_init(void) {
   HAL_Delay(1000); //wait 1s, DHT is unstable during startup
 }
 
-//NOTE: caller must wait at least 1 second in between reads (sampling period cannot be less that 1 second)
+/**
+ * @brief Read temperature and humidity from the DHT11 sensor.
+ *
+ * @note Caller must wait at least 1 second between reads, as the DHT11 sensor has a minimum sampling period of 1 second.
+ *
+ * @param temp Pointer to the variable to store the temperature.
+ * @param humidity Pointer to the variable to store the humidity.
+ * @return 0 on success, negative value on error.
+ */
 int8_t DHT11_read(uint8_t *temp, uint8_t *humidity) {
   start_communication();
 
